@@ -22,6 +22,7 @@ const CFG = (() => {
     contas: c.contas === true && !c.firebase, // usuários e senhas próprios quando hospedado no Claude
     semSenha: c.semSenha === true && !c.firebase && c.contas !== true, // vale no modo demonstração e no Claude; com Firebase cada um entra com e-mail e senha
     urlPublica: c.urlPublica || "",
+    emailBoasVindas: c.emailBoasVindas || "",
     adminsIniciais: (c.adminsIniciais || []).map(e => String(e).toLowerCase()),
   };
 })();
@@ -1627,6 +1628,7 @@ const Access = {
   async revoke(email) { if (S.mode === "cloud") { await S.fb.firestore().doc(`acessos/${normEmail(email)}`).delete().catch(() => { }); await S.fb.firestore().doc(`convites/${normEmail(email)}`).delete().catch(() => { }); } },
   async invite(email) {
     if (S.mode !== "cloud") throw new Error("Convites por e-mail funcionam com a nuvem (Firebase).");
+    if (await boasVindas(email)) return;
     const sec = firebase.apps.find(a => a.name === "convites") || firebase.initializeApp(CFG.firebase, "convites");
     if (CFG.emulador && !sec.__emu) { sec.auth().useEmulator(CFG.emulador.auth || "http://127.0.0.1:9099"); sec.__emu = true; }
     const tmp = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(36)).join("") + "Aa1!";
@@ -1635,6 +1637,18 @@ const Access = {
     await S.fb.auth().sendPasswordResetEmail(email, { url: CFG.urlPublica || location.origin + location.pathname }).catch(e => { throw authError(e); });
   },
 };
+/* E-mail de boas-vindas com a identidade da Provix (Google Apps Script em CFG.emailBoasVindas).
+   Devolve true se enviou; false para cair no e-mail padrão do Firebase. */
+async function boasVindas(email) {
+  if (!CFG.emailBoasVindas) return false;
+  try {
+    const r = await fetch(CFG.emailBoasVindas, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ email: normEmail(email) }) });
+    const j = await r.json();
+    if (j.ok) return true;
+    if (j.erro === "nao-cadastrado") throw new Error(`${email} ainda não está cadastrado. Peça a um administrador para incluir você em Configurações › Pessoas.`);
+    console.warn("boas-vindas", j.erro); return false;
+  } catch (e) { if (/cadastrado/.test(e.message)) throw e; console.warn("boas-vindas", e); return false; }
+}
 const AUTH_MSG = {
   "auth/invalid-email": "E-mail inválido.", "auth/user-disabled": "Esta conta foi desativada.", "auth/too-many-requests": "Muitas tentativas seguidas. O Google bloqueou temporariamente: aguarde alguns minutos.",
   "auth/network-request-failed": "Sem conexão com a internet.", "auth/weak-password": "Senha fraca. Use pelo menos 8 caracteres, com letras e números.",
@@ -1855,7 +1869,7 @@ function pedirNovaSenha() {
 async function forgot() {
   const email = normEmail($("#lg-email")?.value), msg = $("#lg-msg");
   if (!emailOk(email)) { msg.textContent = "Digite seu e-mail acima e toque de novo em Esqueci minha senha."; $("#lg-email").focus(); return; }
-  try { await S.fb.auth().sendPasswordResetEmail(email, { url: CFG.urlPublica || location.origin + location.pathname }); msg.textContent = `Se ${email} tiver acesso, você vai receber um e-mail com o link para criar uma nova senha.`; }
+  try { if (!(await boasVindas(email).catch(() => true))) await S.fb.auth().sendPasswordResetEmail(email, { url: CFG.urlPublica || location.origin + location.pathname }); msg.textContent = `Se ${email} tiver acesso, você vai receber um e-mail com o link para criar uma nova senha.`; }
   catch (e) { msg.textContent = e.code === "auth/user-not-found" ? `Se ${email} tiver acesso, você vai receber um e-mail com o link para criar uma nova senha.` : authError(e).message; }
 }
 const Waves = {
