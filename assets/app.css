@@ -865,3 +865,9 @@ h2,h3{font-family:var(--serif)}
 .lg-msg.ok{color:var(--cyan-d)}
 .ns-dlg form{display:grid;gap:10px;margin-top:6px}
 .ns-dlg label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--muted)}
+
+/* Tela de boas-vindas (criar senha pelo e-mail) */
+.lg-card.lg-boas h2{font-size:22px;line-height:1.25;margin:6px 0 4px}
+.lg-card.lg-boas .lg-sub{line-height:1.5}
+.bv-tag{display:inline-block;background:#e8f6ec;color:#019321;font:700 11px/1 Poppins,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px}
+.lg-card.lg-boas input[readonly]{background:#f2f4fa;color:#4a5578}

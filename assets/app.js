@@ -1670,6 +1670,50 @@ function renderLogin(msg) {
   if (cloud) $("#lg-email").addEventListener("change", () => lockUI());
   lockUI();
 }
+/* Link do e-mail de boas-vindas (Firebase › modelo "Redefinição de senha", URL de ação = este site):
+   ?mode=resetPassword&oobCode=… abre a tela "Bem-vindo(a)" para criar a senha e já entra na plataforma. */
+async function telaCriarSenha() {
+  const q = new URLSearchParams(location.search), modo = q.get("mode"), code = q.get("oobCode");
+  if (modo !== "resetPassword" || !code) return false;
+  const auth = S.fb.auth(), limpa = () => { try { history.replaceState(null, "", location.pathname); } catch (_) { } };
+  const card = $("#lg-form");
+  let email;
+  try { email = await auth.verifyPasswordResetCode(code); }
+  catch (e) {
+    limpa(); renderLogin();
+    const m = $("#lg-msg"); m.textContent = "Este link já foi usado ou expirou. Digite seu e-mail e toque em “Primeiro acesso? Criar senha pelo e-mail” para receber um novo.";
+    return true;
+  }
+  const nome = (S.data?.pessoas || []).find(p => normEmail(p.email) === normEmail(email))?.nome || "";
+  card.classList.add("lg-boas");
+  card.innerHTML = `<div class="bv-tag">Boas-vindas</div>
+    <h2>Olá${nome ? ", " + esc(nome.split(" ")[0]) : ""}! Que bom ter você aqui.</h2>
+    <p class="lg-sub">Você foi convidado(a) para acompanhar o <b>Planejamento Estratégico 2027 da ${esc(CFG.cliente.curto)}</b>: objetivos, resultados-chave e projetos, tudo em um só lugar. Crie sua senha para começar.</p>
+    <label>E-mail</label><input class="inp" type="email" value="${esc(email)}" autocomplete="username" readonly>
+    <label for="cs-1">Crie sua senha</label><div class="pw"><input class="inp" id="cs-1" type="password" autocomplete="new-password" placeholder="Mínimo de 8 caracteres" required></div>
+    <label for="cs-2">Repita a senha</label><div class="pw"><input class="inp" id="cs-2" type="password" autocomplete="new-password" placeholder="Digite de novo" required></div>
+    <div class="lg-msg" id="lg-msg" role="alert" aria-live="assertive"></div>
+    <button class="btn lg-btn" type="submit" id="lg-btn">Criar senha e entrar</button>
+    <div class="lg-foot">${ICON.lock}<span>Sua senha é só sua: ninguém da equipe consegue vê-la.</span></div>
+    <div class="lg-gm">${esc(CFG.desenvolvidoPor)}</div>`;
+  setTimeout(() => $("#cs-1")?.focus(), 300);
+  card.onsubmit = async ev => {
+    ev.preventDefault();
+    const a = $("#cs-1").value, b = $("#cs-2").value, msg = $("#lg-msg"), btn = $("#lg-btn");
+    msg.classList.remove("ok");
+    if (a.length < 8) { msg.textContent = "Use pelo menos 8 caracteres."; return; }
+    if (!/[A-Za-z]/.test(a) || !/\d/.test(a)) { msg.textContent = "Misture letras e números na senha."; return; }
+    if (a !== b) { msg.textContent = "As duas senhas não são iguais."; return; }
+    btn.disabled = true; btn.textContent = "Criando sua senha…";
+    try {
+      await auth.confirmPasswordReset(code, a);
+      limpa(); lsSet(KEY + "-last", email);
+      btn.textContent = "Entrando…";
+      await auth.signInWithEmailAndPassword(email, a);
+    } catch (e) { btn.disabled = false; btn.textContent = "Criar senha e entrar"; msg.textContent = /expired|invalid-action/.test(e.code || "") ? "Este link expirou. Volte ao login e peça um novo em “Primeiro acesso”." : authError(e).message; }
+  };
+  return true;
+}
 function startSea() {
   const cv = $("#waves"); if (!cv) return;
   try { OndasProvix.start(cv); } catch (e) { console.warn("ondas", e); }
@@ -1937,7 +1981,7 @@ async function boot() {
     if (CFG.emulador) { S.fb.auth().useEmulator(CFG.emulador.auth || "http://127.0.0.1:9099"); const [h, p] = (CFG.emulador.firestore || "127.0.0.1:8080").split(":"); S.fb.firestore().useEmulator(h, Number(p)); }
     renderLogin();
     S.fb.auth().onAuthStateChanged(async usr => { if (usr && !S.started) { try { await afterCloudLogin(usr); } catch (e) { console.error(e); renderLogin("Não foi possível entrar: " + (e.message || e.code)); } } else if (!usr && S.started) logout(); });
-    entrarPorLink().catch(e => console.warn("link", e));
+    if (!(await telaCriarSenha().catch(e => { console.warn("criar senha", e); return false; }))) entrarPorLink().catch(e => console.warn("link", e));
   } else {
     if (CFG.firebase && !window.firebase) console.error("Firebase configurado, mas as bibliotecas não carregaram.");
     S.mode = "local"; S.store = new LocalStore(KEY + "-dados-v3", SEED); S.me = { email: "", nome: lsGet(KEY + "-nome", "") || "", papel: "admin" };
