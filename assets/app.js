@@ -1619,10 +1619,11 @@ const PRIVACY = () => `Esta plataforma reúne o planejamento estratégico do ${C
 const Access = {
   async sync(p, pessoaId) {
     if (S.mode !== "cloud" || !p.email) return; const ref = S.fb.firestore().doc(`acessos/${normEmail(p.email)}`);
-    if (p.papel === "sem_acesso") { await ref.delete().catch(() => { }); return; }
+    if (p.papel === "sem_acesso") { await ref.delete().catch(() => { }); await S.fb.firestore().doc(`convites/${normEmail(p.email)}`).delete().catch(() => { }); return; }
     await ref.set({ papel: p.papel, ativo: p.ativo !== false, nome: p.nome, pessoaId, atualizadoEm: new Date().toISOString(), por: myEmail() });
+    await S.fb.firestore().doc(`convites/${normEmail(p.email)}`).set({ ok: p.ativo !== false }).catch(e => console.warn("convite", e));
   },
-  async revoke(email) { if (S.mode === "cloud") await S.fb.firestore().doc(`acessos/${normEmail(email)}`).delete().catch(() => { }); },
+  async revoke(email) { if (S.mode === "cloud") { await S.fb.firestore().doc(`acessos/${normEmail(email)}`).delete().catch(() => { }); await S.fb.firestore().doc(`convites/${normEmail(email)}`).delete().catch(() => { }); } },
   async invite(email) {
     if (S.mode !== "cloud") throw new Error("Convites por e-mail funcionam com a nuvem (Firebase).");
     const sec = firebase.apps.find(a => a.name === "convites") || firebase.initializeApp(CFG.firebase, "convites");
@@ -1656,7 +1657,7 @@ function renderLogin(msg) {
       ${!cloud && CFG.semSenha ? "" : `<label for="lg-pass">Senha</label><div class="pw"><input class="inp" id="lg-pass" type="password" autocomplete="current-password" placeholder="Digite a senha" required><button type="button" class="pw-eye" data-act="peek" aria-label="Mostrar senha" aria-pressed="false">${ICON.eye}</button></div>`}
       <div class="lg-msg" id="lg-msg" role="alert" aria-live="assertive">${msg ? esc(msg) : ""}</div>
       <button class="btn lg-btn" type="submit" id="lg-btn">Entrar</button>
-      ${cloud ? `<div class="lg-links"><button type="button" class="linkbtn" data-act="primeiroAcesso">Primeiro acesso? Receber link por e-mail</button><button type="button" class="linkbtn" data-act="forgot">Esqueci minha senha</button></div>` : ""}
+      ${cloud ? `<div class="lg-links"><button type="button" class="linkbtn" data-act="primeiroAcesso">Primeiro acesso? Criar senha pelo e-mail</button><button type="button" class="linkbtn" data-act="forgot">Esqueci minha senha</button></div>` : ""}
       <div class="lg-foot">${ICON.lock}<span>Acesso protegido</span></div>
       <div class="lg-gm">${esc(CFG.desenvolvidoPor)}</div>
     </form>
@@ -1724,7 +1725,7 @@ async function onLogin(e) {
   e.preventDefault(); const btn = $("#lg-btn"), msg = $("#lg-msg"), card = $("#lg-form"); if (btn.disabled) return;
   if (S.mode !== "cloud" && CFG.semSenha) { ssSet(KEY + "-ok", Date.now()); return startApp(); }
   const pass = $("#lg-pass").value, email = S.mode === "cloud" ? normEmail($("#lg-email").value) : null;
-  const fail = m => { msg.textContent = m; card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); btn.disabled = false; btn.textContent = "Entrar"; };
+  const fail = m => { msg.classList.remove("ok"); msg.textContent = m; card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); btn.disabled = false; btn.textContent = "Entrar"; };
   if (S.mode === "cloud" && S.linkPendente) {
     if (!emailOk(email)) return fail("Digite o e-mail que recebeu o link.");
     btn.disabled = true; btn.textContent = "Entrando…";
@@ -1766,14 +1767,22 @@ async function onLogin(e) {
   // no modo nuvem, onAuthStateChanged continua o fluxo
 }
 /* Primeiro acesso: o Firebase envia um link de uso único para o e-mail; ao abrir, a pessoa entra e cria a senha */
+/* Primeiro acesso: só para e-mails cadastrados pelo administrador. O Google envia um e-mail com o link
+   "Criar senha"; a pessoa define a senha na página do link e volta para entrar com e-mail e senha. */
 async function primeiroAcesso() {
-  const email = normEmail($("#lg-email")?.value), msg = $("#lg-msg");
-  if (!emailOk(email)) { msg.textContent = "Digite seu e-mail acima e toque de novo em Primeiro acesso."; $("#lg-email").focus(); return; }
+  const email = normEmail($("#lg-email")?.value), msg = $("#lg-msg"), b = $('[data-act="primeiroAcesso"]');
+  msg.classList.remove("ok");
+  if (!emailOk(email)) { msg.textContent = "Digite seu e-mail no campo acima e toque de novo em Primeiro acesso."; $("#lg-email").focus(); return; }
+  if (b) { b.disabled = true; b.textContent = "Enviando…"; }
   try {
-    await S.fb.auth().sendSignInLinkToEmail(email, { url: CFG.urlPublica || location.origin + location.pathname, handleCodeInApp: true });
-    lsSet(KEY + "-linkEmail", email);
-    msg.classList.add("ok"); msg.textContent = `Enviamos um link de acesso para ${email}. Abra o e-mail neste aparelho e clique no link para criar sua senha. Confira também a caixa de spam.`;
-  } catch (e) { msg.textContent = authError(e).message; }
+    let liberado = CFG.adminsIniciais.includes(email);
+    if (!liberado) { const d = await S.fb.firestore().doc(`convites/${email}`).get().catch(() => null); liberado = !!(d && d.exists && d.data().ok !== false); }
+    if (!liberado) { msg.textContent = `${email} ainda não está cadastrado. Peça a um administrador para incluir você em Configurações › Pessoas.`; return; }
+    await Access.invite(email);
+    msg.classList.add("ok");
+    msg.textContent = `Pronto! Enviamos para ${email} um e-mail com o link para criar sua senha. Abra o e-mail, clique no link, defina a senha e volte aqui para entrar. Se não chegar em 2 minutos, confira o spam.`;
+  } catch (e) { msg.textContent = e.message || "Não foi possível enviar o e-mail."; }
+  finally { if (b) { b.disabled = false; b.textContent = "Primeiro acesso? Criar senha pelo e-mail"; } }
 }
 async function entrarPorLink() {
   const auth = S.fb.auth(); if (!auth.isSignInWithEmailLink(location.href)) return false;
