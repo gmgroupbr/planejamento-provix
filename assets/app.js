@@ -419,7 +419,7 @@ const S = {
   me: { email: "", nome: "", papel: "leitor" },
   data: { colunas: [], objetivos: [], krs: [], projetos: [], capas: [], pessoas: [], config: [] },
   loaded: new Set(), unsub: [], historico: null,
-  view: "painel", sub: { projetos: "quadro", okrs: "visao" },
+  view: "painel", sub: { projetos: "quadro", okrs: "lancar" },
   okr: { ciclo: "", meus: false },
   f: { ciclo: "", obj: "", resp: "", sit: "", mes: "", proj: "", etq: "" },
   board: { ciclo: "", q: "", resp: "", etq: "", prio: "", arquivados: false },
@@ -641,6 +641,7 @@ function setSync(on, txt) { S.syncState = [on, txt]; const s = $("#sync"); if (!
 function go(view, sub) {
   if (!VIEWS[view] || (view === "config" && !S.me.email && S.mode === "cloud")) view = "painel";
   if (S.view !== view) { destroyCharts(); S.anim[view] = true; S.anim.count = true; }
+  if (view === "okrs" && !sub && S.view !== "okrs") S.sub.okrs = "lancar";
   S.view = view; if (sub) S.sub[view] = sub; persistUI(); closeMenus();
   $$(".tab").forEach(t => t.setAttribute("aria-current", t.dataset.view === view ? "page" : "false"));
   try { const h = "#" + view + (S.sub[view] && (view === "projetos" || view === "okrs") ? "-" + S.sub[view] : ""); if (location.hash !== h) history.replaceState(null, "", h); } catch (_) { }
@@ -1065,12 +1066,12 @@ const okrCicloAtivo = () => Plan.cicloOKR(S.okr.ciclo || Plan.okrCiclos().slice(
 const MES_AB = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const AGREG = { ultimo: "último mês informado", soma: "soma dos meses", media: "média dos meses" };
 function renderOKRs() {
-  const ciclo = okrCicloAtivo(), objs = Plan.objs(ciclo), tab = S.sub.okrs === "lancar" ? "lancar" : "visao", cs = Plan.okrCiclos();
+  const ciclo = okrCicloAtivo(), objs = Plan.objs(ciclo), tab = S.sub.okrs === "visao" ? "visao" : "lancar", cs = Plan.okrCiclos();
   const meusN = S.me.nome ? objs.flatMap(o => Plan.krsDe(o.id)).filter(k => canMedir(k)).length : 0;
   $("#view").innerHTML = `
   <div class="page-h"><div><h1>Objetivos e resultados-chave</h1><p class="sub">${tab === "lancar" ? "Digite o resultado de cada mês. A plataforma salva na hora e recalcula a performance." : "Metas, resultado atual e execução dos projetos de cada OKR. Para registrar os números do mês, use Lançar resultados."}</p></div>
     <div class="ph-act">${cs.length > 1 ? `<div class="seg" role="group" aria-label="Ciclo">${cs.map(c => `<button data-act="okrCiclo" data-v="${c}" aria-pressed="${c === ciclo}">${c}</button>`).join("")}</div>` : ""}
-      <div class="seg" role="group" aria-label="Modo"><button data-act="okrTab" data-v="visao" aria-pressed="${tab === "visao"}">${ICON.target}Visão geral</button><button data-act="okrTab" data-v="lancar" aria-pressed="${tab === "lancar"}">${ICON.edit}Lançar resultados${meusN ? `<b class="cnt">${meusN}</b>` : ""}</button></div>
+      <div class="seg" role="group" aria-label="Modo"><button data-act="okrTab" data-v="lancar" aria-pressed="${tab === "lancar"}">${ICON.edit}Lançar resultados${meusN ? `<b class="cnt">${meusN}</b>` : ""}</button><button data-act="okrTab" data-v="visao" aria-pressed="${tab === "visao"}">${ICON.target}Visão geral</button></div>
       ${can("editar_okrs") ? `<button class="btn ghost" data-act="newObj">${ICON.plus}Objetivo</button><button class="btn" data-act="newKR">${ICON.plus}KR</button>` : ""}</div></div>
   ${tab === "lancar" ? lancarHTML(objs, ciclo) : visaoHTML(objs, ciclo)}`;
   S.anim.okrs = false;
