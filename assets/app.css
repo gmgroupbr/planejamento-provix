@@ -871,3 +871,11 @@ h2,h3{font-family:var(--serif)}
 .lg-card.lg-boas .lg-sub{line-height:1.5}
 .bv-tag{display:inline-block;background:#e8f6ec;color:#019321;font:700 11px/1 Poppins,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px}
 .lg-card.lg-boas input[readonly]{background:#f2f4fa;color:#4a5578}
+/* Menu da conta: avatar centralizado, e-mail cortado com reticências, selo do perfil legível */
+.pm-h > div{min-width:0;flex:1}
+.pm-h .av.lg{display:inline-grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:50%;font-size:15px;font-weight:700;color:#fff;background:var(--ac);line-height:1}
+.pm-h > div > span:not(.role){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-h b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-h .role{display:inline-block;width:auto;margin-top:6px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#e8ecf8;color:#00125B}
+.pm-h .role.r-admin{background:#00125B;color:#fff}
+.pm-h .role.r-gestor{background:#e8f6ec;color:#019321}

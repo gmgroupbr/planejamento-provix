@@ -645,7 +645,7 @@ function go(view, sub) {
   if (view === "okrs" && !sub && S.view !== "okrs") S.sub.okrs = "lancar";
   S.view = view; if (sub) S.sub[view] = sub; persistUI(); closeMenus();
   $$(".tab").forEach(t => t.setAttribute("aria-current", t.dataset.view === view ? "page" : "false"));
-  try { const h = "#" + view + (S.sub[view] && (view === "projetos" || view === "okrs") ? "-" + S.sub[view] : ""); if (location.hash !== h) history.replaceState(null, "", h); } catch (_) { }
+  try { if (location.hash || location.search) history.replaceState(null, "", location.pathname); } catch (_) { }
   document.title = `${VIEWS[view].l} · ${CFG.cliente.curto} · Planejamento`;
   render(true); window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
 }
