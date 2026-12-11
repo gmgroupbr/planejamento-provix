@@ -69,7 +69,7 @@ window.PLATAFORMA = {
   // Ajuste depois de criar o repositório no GitHub.
   // Endereço do Apps Script que envia o e-mail de boas-vindas (criar senha) com a identidade da Provix
   emailBoasVindas: "https://script.google.com/macros/s/AKfycbyy62f9uhIeD0BGfw7-sxHA6g7n-U2j25xYbzTPEhMEl_hY942ytzpzVT0pS-JbXAss/exec",
-  urlPublica: "https://gabrielrodalc-netizen.github.io/planejamento-provix/",
+  urlPublica: "https://gmgroupbr.github.io/planejamento-provix/",
 
   /* E-mails que entram como Administrador mesmo antes de existir cadastro
      (o primeiro acesso carrega o planejamento inicial). Precisam ser os
