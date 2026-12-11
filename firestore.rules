@@ -1,0 +1,88 @@
+rules_version = '2';
+// =====================================================================
+// Regras do Firestore · Planejamento Estratégico Provix
+// Espelham os papéis da plataforma: admin, gestor, participante, leitor.
+// Cole este conteúdo em Firestore Database › Regras e clique em Publicar.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Mesmos e-mails de "adminsIniciais" no config.js ----
+    function adminsIniciais() {
+      return ['gabrielrodrigues@gomesdematos.com.br', 'tavioalmeida@gomesdematos.com.br'];
+    }
+
+    function logado() { return request.auth != null && request.auth.token.email != null; }
+    function meuEmail() { return request.auth.token.email.lower(); }
+    function ehAdminInicial() { return logado() && meuEmail() in adminsIniciais(); }
+    function acesso() { return get(/databases/$(database)/documents/acessos/$(meuEmail())).data; }
+    function temAcesso() {
+      return logado() && exists(/databases/$(database)/documents/acessos/$(meuEmail()))
+        && acesso().get('ativo', true) != false;
+    }
+    function papel() { return ehAdminInicial() ? 'admin' : (temAcesso() ? acesso().papel : 'nenhum'); }
+    function ativo() { return ehAdminInicial() || temAcesso(); }
+    function admin() { return ativo() && papel() == 'admin'; }
+    function gestor() { return ativo() && papel() in ['admin', 'gestor']; }
+    function participante() { return ativo() && papel() in ['admin', 'gestor', 'participante']; }
+    function mudou() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---- Planejamento: todos com acesso leem ----
+    match /colunas/{id}   { allow read: if ativo(); allow write: if gestor(); }
+    match /objetivos/{id} { allow read: if ativo(); allow write: if gestor(); }
+
+    match /krs/{id} {
+      allow read: if ativo();
+      allow write: if gestor();
+      // Participante lança a medição dos KRs de que é responsável (o app confere o nome)
+      allow update: if participante() && mudou().hasOnly(['medicoes', 'atual', 'atualizadoEm']);
+    }
+
+    match /projetos/{id} {
+      allow read: if ativo();
+      allow create, delete: if gestor();
+      allow update: if gestor()
+        // Participante edita entregas, descrição, anexos e comenta; não move, não arquiva, não troca o ciclo
+        || (participante() && !mudou().hasAny(['colunaId', 'ciclo', 'arquivado', 'membros']));
+    }
+
+    match /capas/{id}   { allow read: if ativo(); allow write: if participante(); }
+    match /pessoas/{id} { allow read: if ativo(); allow write: if admin(); }
+
+    match /config/{id} {
+      allow read: if ativo();
+      allow write: if admin() || (gestor() && id == 'automacoes');
+    }
+
+    // ---- Histórico de alterações: só acrescenta, ninguém edita ----
+    match /historico/{id} {
+      allow read: if ativo();
+      allow create: if ativo() && request.resource.data.email == meuEmail();
+      allow update, delete: if false;
+    }
+
+    // ---- Acessos (papel de cada e-mail) ----
+    match /acessos/{email} {
+      allow get: if logado() && (email == meuEmail() || admin());
+      allow list: if admin();
+      allow create, delete: if admin();
+      allow update: if admin()
+        || (logado() && email == meuEmail() && mudou().hasOnly(['ultimoAcesso']));
+    }
+
+    // ---- Bloqueio progressivo de senha ----
+    // Lido antes do login; só aceita somar 1 erro por vez. Zerar: a própria pessoa (após entrar) ou um admin.
+    match /tentativas/{email} {
+      allow get: if true;
+      allow list: if admin();
+      allow create: if request.resource.data.keys().hasOnly(['n', 'ultima']) && request.resource.data.n == 1;
+      allow update: if (request.resource.data.keys().hasOnly(['n', 'ultima'])
+                        && request.resource.data.n == resource.data.n + 1)
+                    || (logado() && email == meuEmail() && request.resource.data.n == 0)
+                    || admin();
+      allow delete: if admin();
+    }
+
+    match /{path=**} { allow read, write: if false; }
+  }
+}
